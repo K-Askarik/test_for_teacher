@@ -1,0 +1,114 @@
+
+from flask import Flask, render_template, request
+from dotenv import load_dotenv
+from groq import Groq
+import os
+
+load_dotenv()
+
+token_groq = os.getenv("TOKEN_API")
+
+app = Flask(__name__)
+
+# Проверяем настройки длины ответа
+length_options = {
+    "short": "Отвечай кратко, только самое главное.",
+    "medium": "Дай ответ средней длины с необходимыми объяснениями.",
+    "long": "Дай подробный ответ с примерами и объяснениями."
+}
+
+# Роли AI
+roles = {
+    "programming": "Ты профессиональный программист.",
+    "language": "Ты профессиональный преподаватель иностранных языков.",
+    "idea": "Ты профессиональный креатор идей.",
+    "teacher": "Ты опытный преподаватель по разным предметам.",
+    "math": "Ты профессиональный математик.",
+    "chemic": "Ты профессиональный преподаватель химии."
+}
+
+
+@app.route("/", methods=["GET", "POST"])
+def home():
+
+    answer = ""
+    mode = "low"
+    length = "medium"
+
+    if request.method == "POST":
+
+        text = request.form.get("quest", "").strip()
+
+        mode = request.form.get("mode", "low")
+        length = request.form.get("length", "medium")
+        role = request.form.get("role", "")
+
+        # Проверяем режим рассуждения
+        if mode not in ["low", "medium", "high"]:
+            mode = "low"
+
+        # Проверяем длину ответа
+        if length not in length_options:
+            length = "medium"
+
+        # Выбираем роль
+        context = roles.get(
+            role,
+            "Ты полезный интеллектуальный помощник."
+        )
+
+        # Определяем длину ответа
+        length_context = length_options[length]
+
+        # Формируем запрос
+        prompt = f"""
+        {context}
+
+        {length_context}
+
+        Вопрос пользователя:
+        {text}
+        """
+
+        if not text:
+            answer = "Введите вопрос."
+
+        elif not token_groq:
+            answer = "Ошибка: TOKEN_API не найден в файле .env"
+
+        else:
+            try:
+
+                client = Groq(api_key=token_groq)
+
+                print("Выбранный режим:", mode)
+                print("Длина ответа:", length)
+                print("Выбранная роль:", role)
+
+                response = client.chat.completions.create(
+                    model="openai/gpt-oss-20b",
+                    messages=[
+                        {
+                            "role": "user",
+                            "content": prompt
+                        }
+                    ],
+                    reasoning_effort=mode
+                )
+
+                answer = response.choices[0].message.content
+
+            except Exception as e:
+                print("Ошибка Groq:", e)
+                answer = f"Произошла ошибка при обращении к AI: {e}"
+
+    return render_template(
+        "index.html",
+        answer=answer,
+        mode=mode,
+        length=length
+    )
+
+
+if __name__ == "__main__":
+    app.run(debug=True)
